@@ -1,7 +1,9 @@
 import { chromium } from 'playwright-core'
 
 const LOGIN_URL = 'https://pocketoption.com/en/login/'
-const DEFAULT_SIZE = { width: 390, height: 844 }
+const DEFAULT_SIZE = { width: 390, height: 844, dpr: 2 }
+const MOBILE_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 
 const desks = new Map()
 let browserPromise = null
@@ -54,12 +56,28 @@ function loggedIn(value) {
   return /cabinet|trading|platform|dashboard|account/i.test(url.pathname)
 }
 
+function clampDim(value, min, max, fallback) {
+  const number = Math.round(Number(value))
+  if (!Number.isFinite(number)) return fallback
+  return Math.min(max, Math.max(min, number))
+}
+
 function pageSize(source) {
-  const width = Math.round(Number(source?.width))
-  const height = Math.round(Number(source?.height))
+  const dpr = Number(source?.dpr)
+  const snapped = !Number.isFinite(dpr) ? DEFAULT_SIZE.dpr : dpr < 1.5 ? 1 : dpr < 2.5 ? 2 : 3
   return {
-    width: width >= 320 && width <= 1400 ? width : DEFAULT_SIZE.width,
-    height: height >= 480 && height <= 2000 ? height : DEFAULT_SIZE.height,
+    width: clampDim(source?.width, 240, 1400, DEFAULT_SIZE.width),
+    height: clampDim(source?.height, 240, 2200, DEFAULT_SIZE.height),
+    dpr: snapped,
+  }
+}
+
+function onSite(value) {
+  try {
+    const host = new URL(value).hostname.toLowerCase()
+    return host.endsWith('pocketoption.com') || host.endsWith('po.trade')
+  } catch {
+    return false
   }
 }
 
@@ -80,36 +98,59 @@ function remember(session, desk) {
   session.authenticated = authenticated
 }
 
+function ensureLogin(session, desk) {
+  if (desk.closed || desk.opening || onSite(desk.url)) return
+  desk.opening = loadLogin(session, desk).finally(() => {
+    desk.opening = null
+  })
+}
+
 async function loadLogin(session, desk) {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  let waitMs = 600
+  while (!desk.closed) {
     try {
       await enqueue(desk, async () => {
-        await desk.page.goto(LOGIN_URL, { waitUntil: 'commit', timeout: 12000 })
+        if (desk.closed) return
+        try {
+          await desk.page.goto(LOGIN_URL, { waitUntil: 'commit', timeout: 15000 })
+        } catch (error) {
+          console.error('browser open failed', error instanceof Error ? error.message.split('\n')[0] : '')
+        }
+        remember(session, desk)
+        if (!onSite(desk.url)) return
+        await desk.page
+          .waitForSelector('input', { timeout: 8000 })
+          .catch(() => {})
         remember(session, desk)
       })
-      if (desk.url.includes('pocketoption.com') || desk.url.includes('po.trade')) return
+      if (onSite(desk.url)) return
     } catch (error) {
       console.error('browser open failed', error instanceof Error ? error.message.split('\n')[0] : '')
-      await new Promise((resolve) => setTimeout(resolve, 1000))
     }
+    if (desk.closed || Date.now() - desk.seen > 20000) return
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+    waitMs = Math.min(waitMs + 400, 3000)
   }
 }
 
 export async function openDesk(session, requested) {
   const size = pageSize(requested)
   const existing = desks.get(session.id)
-  if (existing) {
-    if (existing.width !== size.width || existing.height !== size.height) {
+  if (existing && !existing.closed) {
+    existing.seen = Date.now()
+    const sizeChanged = existing.width !== size.width || existing.height !== size.height
+    const dprChanged = existing.dpr !== size.dpr
+    if (sizeChanged && !dprChanged) {
       existing.width = size.width
       existing.height = size.height
-      await enqueue(existing, () => existing.page.setViewportSize(size))
+      await enqueue(existing, () => existing.page.setViewportSize({ width: size.width, height: size.height }))
     }
-    if (!existing.url.includes('pocketoption.com') && !existing.url.includes('po.trade') && !existing.opening) {
-      existing.opening = loadLogin(session, existing).finally(() => {
-        existing.opening = null
-      })
+    if (dprChanged && !existing.authenticated) {
+      await closeDesk(session.id)
+    } else {
+      ensureLogin(session, existing)
+      return snapshot(existing)
     }
-    return snapshot(existing)
   }
 
   let browser
@@ -119,7 +160,13 @@ export async function openDesk(session, requested) {
     throw new Error('browser_unavailable')
   }
 
-  const context = await browser.newContext({ viewport: size })
+  const context = await browser.newContext({
+    viewport: { width: size.width, height: size.height },
+    deviceScaleFactor: size.dpr,
+    isMobile: true,
+    hasTouch: true,
+    userAgent: MOBILE_UA,
+  })
   const page = await context.newPage()
   const desk = {
     context,
@@ -129,21 +176,41 @@ export async function openDesk(session, requested) {
     authenticated: false,
     width: size.width,
     height: size.height,
+    dpr: size.dpr,
     opening: null,
+    closed: false,
+    seen: Date.now(),
   }
   desks.set(session.id, desk)
-  desk.opening = loadLogin(session, desk).finally(() => {
-    desk.opening = null
-  })
+  ensureLogin(session, desk)
   return snapshot(desk)
 }
 
 export async function capture(session) {
   const desk = desks.get(session.id)
-  if (!desk) throw new Error('browser_closed')
+  if (!desk || desk.closed) throw new Error('browser_closed')
+  desk.seen = Date.now()
+  let current = ''
+  try {
+    current = desk.page.url()
+  } catch {
+    current = ''
+  }
+  if (!onSite(current)) {
+    ensureLogin(session, desk)
+    throw new Error('browser_loading')
+  }
   return enqueue(desk, async () => {
     remember(session, desk)
-    const image = await desk.page.screenshot({ type: 'jpeg', quality: 55 })
+    if (!onSite(desk.url)) {
+      ensureLogin(session, desk)
+      throw new Error('browser_loading')
+    }
+    await Promise.race([
+      desk.page.evaluate(() => document.fonts?.ready).catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ])
+    const image = await desk.page.screenshot({ type: 'jpeg', quality: 82, animations: 'disabled', caret: 'initial' })
     return { image, ...snapshot(desk) }
   })
 }
@@ -181,7 +248,10 @@ export async function applyInput(session, body) {
   return enqueue(desk, async () => {
     const page = desk.page
     if (type === 'click') {
-      await page.mouse.click(clamp(body.x, desk.width), clamp(body.y, desk.height))
+      const x = clamp(body.x, desk.width)
+      const y = clamp(body.y, desk.height)
+      await page.bringToFront()
+      await page.mouse.click(x, y, { delay: 40 })
     } else if (type === 'move') {
       await page.mouse.move(clamp(body.x, desk.width), clamp(body.y, desk.height))
     } else if (type === 'down') {
@@ -193,10 +263,16 @@ export async function applyInput(session, body) {
       await page.mouse.wheel(0, clampRange(body.deltaY, 800))
     } else if (type === 'key') {
       const key = typeof body.key === 'string' && NAMED_KEYS.has(body.key) ? body.key : ''
-      if (key) await page.keyboard.press(key)
+      if (key) {
+        await page.bringToFront()
+        await page.keyboard.press(key)
+      }
     } else if (type === 'type') {
       const text = typeof body.text === 'string' ? body.text.slice(0, 64) : ''
-      if (text) await page.keyboard.type(text)
+      if (text) {
+        await page.bringToFront()
+        await page.keyboard.type(text)
+      }
     }
     remember(session, desk)
     return snapshot(desk)
@@ -206,6 +282,7 @@ export async function applyInput(session, body) {
 export async function closeDesk(sessionId) {
   const desk = desks.get(sessionId)
   if (!desk) return
+  desk.closed = true
   desks.delete(sessionId)
   await desk.context.close().catch(() => {})
 }

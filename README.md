@@ -14,7 +14,7 @@ node server/index.mjs
 
 Listens on `0.0.0.0:8787` (`PORT` and `HOST` override that). Sessions stay in memory. Nothing is written to disk. The Mini App is served over HTTPS, so the browser can call this API only at an HTTPS address. `http://127.0.0.1:8787` is reachable only on the same computer.
 
-**начать** shows Chrome on the server at `https://pocketoption.com/en/login/`, at the page's own aspect ratio and the full width of the phone. Clicks, scrolling, and keystrokes go to that page. The user types the password, captcha, and any email or SMS code there. The server does not fill in or store the password, and it does not solve the captcha. The browser cookies stay in that server process. The view advances to Home only after the page URL looks like the Pocket Option cabinet.
+**начать** shows Chrome on the server at `https://pocketoption.com/en/login/`, captured at the phone's own pixel size and shown at that size. A failed or slow load keeps retrying and does not show the browser error page. Clicks, scrolling, and keystrokes go to that page. The user types the password, captcha, and any email or SMS code there. The server does not fill in or store the password, and it does not solve the captcha. The browser cookies stay in that server process. The view advances to Home only after the page URL looks like the Pocket Option cabinet.
 
 Balance, account label, trades, and history still come back empty: this server does not scrape the cabinet.
 

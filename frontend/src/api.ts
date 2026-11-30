@@ -49,10 +49,10 @@ export async function loadSession(): Promise<SessionView> {
   return body
 }
 
-export async function openBrowser(width: number, height: number): Promise<void> {
+export async function openBrowser(width: number, height: number, dpr: number): Promise<void> {
   const response = await request('/api/browser/open', {
     method: 'POST',
-    body: JSON.stringify({ width, height }),
+    body: JSON.stringify({ width, height, dpr }),
   })
   if (!response.ok) throw new Error('browser_unavailable')
 }

@@ -230,7 +230,7 @@ const server = createServer(async (req, res) => {
       send(res, 400, { error: message })
       return
     }
-    if (message === 'browser_closed' || message === 'browser_unavailable') {
+    if (message === 'browser_closed' || message === 'browser_unavailable' || message === 'browser_loading') {
       send(res, message === 'browser_closed' ? 409 : 503, { error: message })
       return
     }
