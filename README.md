@@ -4,7 +4,7 @@ Telegram Mini App for the TradeBot trading bot. The Mini App is a static fronten
 
 The interface follows the TradeBot Figma file. Copy on screen is Russian, as drawn. Balance, trades, performance, and strategy fields stay empty until a real account session exists. The server does not invent those figures.
 
-**начать** opens the Pocket Option sign-in screen. **Начать торговлю** asks the server to mark trading on, and only after that sign-in has succeeded. The profile button opens История, Статистика, Стратегия, and Выйти. Статистика is an empty screen in the file. Календарь and 13%SQUAD have no further screen in the file. PocketOption opens the official login page.
+**начать** opens the server's browser on the Pocket Option sign-in page. **Начать торговлю** asks the server to mark trading on, and only after that sign-in has succeeded. The profile button opens История, Статистика, Стратегия, and Выйти. Статистика is an empty screen in the file. Календарь and 13%SQUAD have no further screen in the file. PocketOption opens the official login page.
 
 ## Server
 
@@ -14,9 +14,11 @@ node server/index.mjs
 
 Listens on `0.0.0.0:8787` (`PORT` and `HOST` override that). Sessions stay in memory. Nothing is written to disk. The Mini App is served over HTTPS, so the browser can call this API only at an HTTPS address. `http://127.0.0.1:8787` is reachable only on the same computer.
 
-`POST /api/auth/login` takes the email and password from the Mini App and submits them once to Pocket Option's public form at `https://pocketoption.com/en/login/`. The password is not stored, logged, or returned. Pocket Option answers that request with `Captcha token not found` unless the request carries a captcha token minted on their own site. The server does not solve or bypass that captcha. It returns `409` with `code: "captcha_required"` and the Mini App offers a button that opens the official login page.
+**начать** opens a Chrome window on the server at `https://pocketoption.com/en/login/`. The Mini App shows screenshots of that window and sends clicks, scrolling, and keystrokes to it. The user types the password, captcha, and any email or SMS code on the official page. The server does not fill in or store the password, and it does not solve the captcha. The browser cookies stay in that server process. The picture advances to Home only after the page URL looks like the Pocket Option cabinet.
 
-A successful Pocket Option redirect would mark the in-memory session as signed in and keep their cookies only in that process. Balance, account label, trades, and history still come back empty: this server does not scrape the cabinet.
+Balance, account label, trades, and history still come back empty: this server does not scrape the cabinet.
+
+The server needs the Chrome binary, `/opt/google/chrome/chrome` unless `CHROME_PATH` is set. Point that at the binary, not a shell wrapper. Chrome runs headless so the Mini App is the screen. `HEADLESS=0` shows a normal window on the server display. Install the server library once with `npm install` inside `server/`.
 
 `frontend/public/config.json` sets `apiBase` to the HTTPS address the Mini App calls. The published site uses `https://perry-pmc-glossary-jumping.trycloudflare.com`, a temporary tunnel to the API process running in this environment. That address stops working when that process stops.
 

@@ -2,9 +2,12 @@ import { emptySession, type SessionView, type StrategySettings } from './types'
 
 const TOKEN_KEY = 'tradebot.session'
 
-export type LoginResult =
-  | { ok: true; session: SessionView }
-  | { ok: false; code: string; loginUrl: string }
+export type BrowserFrame = {
+  blob: Blob
+  authenticated: boolean
+  width: number
+  height: number
+}
 
 let apiBasePromise: Promise<string> | null = null
 let token = sessionStorage.getItem(TOKEN_KEY)
@@ -46,26 +49,31 @@ export async function loadSession(): Promise<SessionView> {
   return body
 }
 
-export async function login(email: string, password: string): Promise<LoginResult> {
-  const response = await request('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  })
-  const body = (await response.json()) as SessionView & {
-    ok?: boolean
-    token?: string
-    code?: string
-    loginUrl?: string
-  }
-  if (response.ok && body.token) {
-    remember(body.token)
-    return { ok: true, session: body }
-  }
+export async function openBrowser(): Promise<void> {
+  const response = await request('/api/browser/open', { method: 'POST' })
+  if (!response.ok) throw new Error('browser_unavailable')
+}
+
+export async function browserFrame(): Promise<BrowserFrame> {
+  const response = await request('/api/browser/frame')
+  if (!response.ok) throw new Error('frame_unavailable')
   return {
-    ok: false,
-    code: body.code || 'rejected',
-    loginUrl: body.loginUrl || 'https://pocketoption.com/en/login/',
+    blob: await response.blob(),
+    authenticated: response.headers.get('X-Authenticated') === '1',
+    width: Number(response.headers.get('X-Browser-Width')) || 390,
+    height: Number(response.headers.get('X-Browser-Height')) || 640,
   }
+}
+
+export async function browserInput(body: {
+  type: string
+  x?: number
+  y?: number
+  key?: string
+  text?: string
+  deltaY?: number
+}): Promise<void> {
+  await request('/api/browser/input', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export async function logout(): Promise<void> {

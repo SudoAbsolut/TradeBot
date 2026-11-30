@@ -1,10 +1,6 @@
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
-
-const PORT = Number(process.env.PORT || 8787)
-const HOST = process.env.HOST || '0.0.0.0'
-const LOGIN_URL = 'https://pocketoption.com/en/login/'
-const USER_AGENT = 'TradeBot/1.0'
+import { applyInput, capture, closeDesk, openDesk } from './browser.mjs'
 
 const allowedOrigins = new Set(
   [
@@ -19,6 +15,9 @@ const allowedOrigins = new Set(
     .filter(Boolean),
 )
 
+const PORT = Number(process.env.PORT || 8787)
+const HOST = process.env.HOST || '0.0.0.0'
+
 const emptyStrategy = { min: '', max: '', percent: '', recovery: '' }
 const sessions = new Map()
 
@@ -29,7 +28,6 @@ function createSession() {
     email: null,
     trading: false,
     strategy: { ...emptyStrategy },
-    pocketCookies: null,
   }
   sessions.set(session.id, session)
   return session
@@ -53,73 +51,6 @@ function bearer(req) {
   const header = req.headers.authorization || ''
   const match = /^Bearer\s+(.+)$/i.exec(header)
   return match ? sessions.get(match[1]) : undefined
-}
-
-function cookieHeader(response) {
-  const list =
-    typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : []
-  return list
-    .map((line) => line.split(';', 1)[0])
-    .filter(Boolean)
-    .join('; ')
-}
-
-function mergeCookies(first, second) {
-  const jar = new Map()
-  for (const source of [first, second]) {
-    for (const part of source.split(';').map((item) => item.trim()).filter(Boolean)) {
-      const name = part.split('=', 1)[0]
-      if (name) jar.set(name, part)
-    }
-  }
-  return [...jar.values()].join('; ')
-}
-
-function errorParagraph(html) {
-  const match = /class="message message-error[\s\S]*?<p>([^<]+)<\/p>/i.exec(html)
-  return match ? match[1].trim() : ''
-}
-
-async function loginAtPocketOption(email, password) {
-  const page = await fetch(LOGIN_URL, {
-    redirect: 'manual',
-    headers: { Accept: 'text/html', 'User-Agent': USER_AGENT },
-  })
-  const html = await page.text()
-  const registerPage = /name="register_page" value="([^"]*)"/i.exec(html)?.[1] ?? ''
-  const cookies = cookieHeader(page)
-  const form = new URLSearchParams({
-    submitLogin: '1',
-    email,
-    password,
-    remember: '1',
-  })
-  if (registerPage) form.set('register_page', registerPage)
-
-  const posted = await fetch(LOGIN_URL, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: {
-      Accept: 'text/html',
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Origin: 'https://pocketoption.com',
-      Referer: LOGIN_URL,
-      'User-Agent': USER_AGENT,
-      ...(cookies ? { Cookie: cookies } : {}),
-    },
-    body: form,
-  })
-  const location = posted.headers.get('location') || ''
-  if (posted.status >= 300 && posted.status < 400 && location && !/\/login/i.test(location)) {
-    return { ok: true, cookies: mergeCookies(cookies, cookieHeader(posted)) }
-  }
-
-  const body = await posted.text()
-  const message = errorParagraph(body)
-  if (/captcha/i.test(message) || /captcha token not found/i.test(body)) {
-    return { ok: false, code: 'captcha_required' }
-  }
-  return { ok: false, code: 'rejected', message: message || 'Pocket Option did not accept the sign-in.' }
 }
 
 function send(res, status, payload) {
@@ -174,6 +105,10 @@ const server = createServer(async (req, res) => {
   }
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
+  res.setHeader(
+    'Access-Control-Expose-Headers',
+    'X-Browser-Url, X-Authenticated, X-Browser-Width, X-Browser-Height',
+  )
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204)
@@ -206,47 +141,51 @@ const server = createServer(async (req, res) => {
       return
     }
 
-    if (req.method === 'POST' && path === '/api/auth/login') {
-      const body = await readBody(req)
-      const email = typeof body.email === 'string' ? body.email.trim() : ''
-      const password = typeof body.password === 'string' ? body.password : ''
-      if (!email.includes('@') || password.length === 0) {
-        send(res, 400, { ok: false, code: 'invalid_input' })
+    if (req.method === 'POST' && path === '/api/browser/open') {
+      const session = bearer(req)
+      if (!session) {
+        send(res, 401, { error: 'no_session' })
         return
       }
+      const view = await openDesk(session)
+      send(res, 200, view)
+      return
+    }
 
-      let result
-      try {
-        result = await loginAtPocketOption(email, password)
-      } catch {
-        send(res, 502, {
-          ok: false,
-          code: 'unreachable',
-          loginUrl: LOGIN_URL,
-        })
+    if (req.method === 'GET' && path === '/api/browser/frame') {
+      const session = bearer(req)
+      if (!session) {
+        send(res, 401, { error: 'no_session' })
         return
       }
+      const frame = await capture(session)
+      res.setHeader('X-Browser-Url', frame.url)
+      res.setHeader('X-Authenticated', frame.authenticated ? '1' : '0')
+      res.setHeader('X-Browser-Width', String(frame.width))
+      res.setHeader('X-Browser-Height', String(frame.height))
+      res.setHeader('Cache-Control', 'no-store')
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' })
+      res.end(frame.image)
+      return
+    }
 
-      if (!result.ok) {
-        send(res, result.code === 'captcha_required' ? 409 : 401, {
-          ok: false,
-          code: result.code,
-          loginUrl: LOGIN_URL,
-        })
+    if (req.method === 'POST' && path === '/api/browser/input') {
+      const session = bearer(req)
+      if (!session) {
+        send(res, 401, { error: 'no_session' })
         return
       }
-
-      const session = bearer(req) ?? createSession()
-      session.authenticated = true
-      session.email = email
-      session.pocketCookies = result.cookies || null
-      send(res, 200, { ok: true, token: session.id, ...publicView(session) })
+      const view = await applyInput(session, await readBody(req))
+      send(res, 200, view)
       return
     }
 
     if (req.method === 'POST' && path === '/api/auth/logout') {
       const session = bearer(req)
-      if (session) sessions.delete(session.id)
+      if (session) {
+        sessions.delete(session.id)
+        await closeDesk(session.id)
+      }
       send(res, 200, { ok: true })
       return
     }
@@ -287,9 +226,15 @@ const server = createServer(async (req, res) => {
     send(res, 404, { error: 'not_found' })
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
-    send(res, message === 'invalid json' || message === 'body too large' ? 400 : 500, {
-      error: message === 'invalid json' || message === 'body too large' ? message : 'server_error',
-    })
+    if (message === 'invalid json' || message === 'body too large') {
+      send(res, 400, { error: message })
+      return
+    }
+    if (message === 'browser_closed' || message === 'browser_unavailable') {
+      send(res, message === 'browser_closed' ? 409 : 503, { error: message })
+      return
+    }
+    send(res, 500, { error: 'server_error' })
   }
 })
 
