@@ -11,7 +11,7 @@ let token = sessionStorage.getItem(TOKEN_KEY)
 
 function apiBase(): Promise<string> {
   if (!apiBasePromise) {
-    apiBasePromise = fetch('./config.json')
+    apiBasePromise = fetch('./config.json?v=2')
       .then((response) => response.json())
       .then((config: { apiBase?: string }) => (config.apiBase || '').replace(/\/$/, ''))
       .catch(() => 'http://127.0.0.1:8787')

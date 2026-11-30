@@ -12,13 +12,15 @@ The interface follows the TradeBot Figma file. Copy on screen is Russian, as dra
 node server/index.mjs
 ```
 
-Listens on `http://127.0.0.1:8787` (`PORT` and `HOST` override that). Sessions stay in memory. Nothing is written to disk.
+Listens on `0.0.0.0:8787` (`PORT` and `HOST` override that). Sessions stay in memory. Nothing is written to disk. The Mini App is served over HTTPS, so the browser can call this API only at an HTTPS address. `http://127.0.0.1:8787` is reachable only on the same computer.
 
 `POST /api/auth/login` takes the email and password from the Mini App and submits them once to Pocket Option's public form at `https://pocketoption.com/en/login/`. The password is not stored, logged, or returned. Pocket Option answers that request with `Captcha token not found` unless the request carries a captcha token minted on their own site. The server does not solve or bypass that captcha. It returns `409` with `code: "captcha_required"` and the Mini App offers a button that opens the official login page.
 
 A successful Pocket Option redirect would mark the in-memory session as signed in and keep their cookies only in that process. Balance, account label, trades, and history still come back empty: this server does not scrape the cabinet.
 
-`frontend/public/config.json` sets `apiBase` to `http://127.0.0.1:8787`. The GitHub Pages site calls that address in the visitor's browser, so the API has to be running on that computer, or `apiBase` has to be changed to the home server's public HTTPS URL before the frontend is built. Extra browser origins can be allowed with `ALLOWED_ORIGINS`.
+`frontend/public/config.json` sets `apiBase` to the HTTPS address the Mini App calls. The published site uses `https://perry-pmc-glossary-jumping.trycloudflare.com`, a temporary tunnel to the API process running in this environment. That address stops working when that process stops.
+
+On the home server, run `node server/index.mjs` behind a public HTTPS URL, put that URL in `apiBase`, and publish the frontend again. Extra browser origins can be allowed with `ALLOWED_ORIGINS`.
 
 ## Frontend
 
