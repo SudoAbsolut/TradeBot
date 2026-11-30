@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Frame } from './components/Frame'
+import { WelcomeScreen } from './screens/WelcomeScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
@@ -38,10 +39,10 @@ export function App() {
   }, [strategyReset])
 
   useEffect(() => {
-    if ((route.name === 'welcome' || route.name === 'login') && session.authenticated) {
+    if (route.name === 'login' && session.authenticated) {
       go('/home')
     }
-  }, [route, session.authenticated])
+  }, [route.name, session.authenticated])
 
   useEffect(() => {
     const subScreen = route.name !== 'welcome' && route.name !== 'login' && !(route.name === 'home' && !route.menu)
@@ -81,7 +82,7 @@ export function App() {
     go('/')
   }
 
-  if ((route.name === 'welcome' || route.name === 'login') && !session.authenticated) {
+  if (route.name === 'login' && !session.authenticated) {
     return (
       <LoginScreen
         onSuccess={(next) => {
@@ -94,7 +95,7 @@ export function App() {
 
   let screen
   if (route.name === 'welcome' || route.name === 'login') {
-    screen = null
+    screen = <WelcomeScreen onStart={() => go(session.authenticated ? '/home' : '/login')} />
   } else if (route.name === 'home') {
     screen = (
       <HomeScreen
