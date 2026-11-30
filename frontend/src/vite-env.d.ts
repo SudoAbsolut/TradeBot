@@ -10,6 +10,7 @@ interface TelegramBackButton {
 interface TelegramWebApp {
   ready(): void
   expand(): void
+  openLink?: (url: string) => void
   BackButton: TelegramBackButton
 }
 

@@ -1,8 +1,7 @@
-export type Performance = 'none' | 'positive' | 'negative'
-
 export type Route =
   | { name: 'welcome' }
-  | { name: 'home'; performance: Performance; menu: boolean }
+  | { name: 'login' }
+  | { name: 'home'; menu: boolean }
   | { name: 'history' }
   | { name: 'statistics' }
   | { name: 'strategy' }
@@ -13,18 +12,16 @@ export function parseRoute(hash: string): Route {
   switch (path) {
     case '/':
       return { name: 'welcome' }
+    case '/login':
+      return { name: 'login' }
     case '/home':
-      return { name: 'home', performance: 'none', menu: false }
-    case '/home/menu':
-      return { name: 'home', performance: 'none', menu: true }
     case '/home/positive':
-      return { name: 'home', performance: 'positive', menu: false }
-    case '/home/positive/menu':
-      return { name: 'home', performance: 'positive', menu: true }
     case '/home/negative':
-      return { name: 'home', performance: 'negative', menu: false }
+      return { name: 'home', menu: false }
+    case '/home/menu':
+    case '/home/positive/menu':
     case '/home/negative/menu':
-      return { name: 'home', performance: 'negative', menu: true }
+      return { name: 'home', menu: true }
     case '/history':
       return { name: 'history' }
     case '/statistics':
@@ -38,9 +35,8 @@ export function parseRoute(hash: string): Route {
   }
 }
 
-export function homePath(performance: Performance, menu = false): string {
-  if (performance === 'none') return menu ? '/home/menu' : '/home'
-  return menu ? `/home/${performance}/menu` : `/home/${performance}`
+export function homePath(menu = false): string {
+  return menu ? '/home/menu' : '/home'
 }
 
 export function go(path: string) {

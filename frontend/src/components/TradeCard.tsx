@@ -1,4 +1,4 @@
-import type { Trade } from '../data'
+import type { Trade } from '../types'
 import cardWin from '../assets/card-win.svg'
 import cardLoss from '../assets/card-loss.svg'
 import cardPending from '../assets/card-pending.svg'

@@ -1,28 +1,34 @@
 import { useEffect, useState } from 'react'
-import { defaultStrategy, strategyStorageKey, type StrategySettings } from '../data'
+import { loadStrategy, saveStrategy } from '../api'
+import { emptyStrategy, type StrategySettings } from '../types'
 import target from '../assets/target.png'
 
-function loadStrategy(): StrategySettings {
-  try {
-    const raw = localStorage.getItem(strategyStorageKey)
-    if (!raw) return defaultStrategy
-    const parsed = JSON.parse(raw) as Partial<StrategySettings>
-    return { ...defaultStrategy, ...parsed }
-  } catch {
-    return defaultStrategy
-  }
-}
-
 export function StrategyScreen({ resetToken }: { resetToken: number }) {
-  const [settings, setSettings] = useState<StrategySettings>(loadStrategy)
+  const [settings, setSettings] = useState<StrategySettings>(emptyStrategy)
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    setSettings(loadStrategy())
+    let cancel = false
+    setReady(false)
+    loadStrategy()
+      .then((next) => {
+        if (!cancel) setSettings(next)
+      })
+      .finally(() => {
+        if (!cancel) setReady(true)
+      })
+    return () => {
+      cancel = true
+    }
   }, [resetToken])
 
   useEffect(() => {
-    localStorage.setItem(strategyStorageKey, JSON.stringify(settings))
-  }, [settings])
+    if (!ready) return
+    const timer = window.setTimeout(() => {
+      void saveStrategy(settings)
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [settings, ready])
 
   function update(key: keyof StrategySettings, value: string) {
     setSettings((current) => ({ ...current, [key]: value }))

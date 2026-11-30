@@ -2,7 +2,7 @@ name: Deploy Mini App
 
 on:
   push:
-    branches: [main]
+    branches: [main, cursor/telegram-mini-app-6e56]
   workflow_dispatch:
 
 permissions:

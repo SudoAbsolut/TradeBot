@@ -1,14 +1,28 @@
 # TradeBot
 
-Telegram Mini App for the TradeBot trading bot. This repository currently contains the static frontend only. Account login, signals, and trade execution will run later on the user's home server and are not part of this app.
+Telegram Mini App for the TradeBot trading bot. The Mini App is a static frontend. Account login and session state run on a small Node server that can later move to the home server.
 
-The interface follows the TradeBot Figma file. Copy on screen is Russian, as drawn.
+The interface follows the TradeBot Figma file. Copy on screen is Russian, as drawn. Balance, trades, performance, and strategy fields stay empty until a real account session exists. The server does not invent those figures.
 
-**начать** opens Home. **Начать торговлю** shows the winning session from the design; stopping and starting again shows the losing session. The profile button opens История, Статистика, Стратегия, and Выйти. Strategy values stay in the browser until logout. Статистика is an empty screen in the file. Календарь, 13%SQUAD, and PocketOption have no further screen in the file.
+**начать** opens the Pocket Option sign-in screen. **Начать торговлю** asks the server to mark trading on, and only after that sign-in has succeeded. The profile button opens История, Статистика, Стратегия, and Выйти. Статистика is an empty screen in the file. Календарь and 13%SQUAD have no further screen in the file. PocketOption opens the official login page.
+
+## Server
+
+```bash
+node server/index.mjs
+```
+
+Listens on `http://127.0.0.1:8787` (`PORT` and `HOST` override that). Sessions stay in memory. Nothing is written to disk.
+
+`POST /api/auth/login` takes the email and password from the Mini App and submits them once to Pocket Option's public form at `https://pocketoption.com/en/login/`. The password is not stored, logged, or returned. Pocket Option answers that request with `Captcha token not found` unless the request carries a captcha token minted on their own site. The server does not solve or bypass that captcha. It returns `409` with `code: "captcha_required"` and the Mini App offers a button that opens the official login page.
+
+A successful Pocket Option redirect would mark the in-memory session as signed in and keep their cookies only in that process. Balance, account label, trades, and history still come back empty: this server does not scrape the cabinet.
+
+`frontend/public/config.json` sets `apiBase` to `http://127.0.0.1:8787`. The GitHub Pages site calls that address in the visitor's browser, so the API has to be running on that computer, or `apiBase` has to be changed to the home server's public HTTPS URL before the frontend is built. Extra browser origins can be allowed with `ALLOWED_ORIGINS`.
 
 ## Frontend
 
-The Mini App lives in `frontend/`. It is a Vite + React + TypeScript single-page app. Screens and trading data are local mock state. There is no API server and no secrets.
+The Mini App lives in `frontend/`. It is a Vite + React + TypeScript single-page app. It only renders what the server returns.
 
 ```bash
 cd frontend
@@ -25,14 +39,14 @@ cd frontend
 npm run build
 ```
 
-`vite build` writes static files to `frontend/dist`. Asset paths are relative, so the same folder can be hosted at a project URL such as `https://<user>.github.io/TradeBot/` or at the root of a user site.
+`vite build` writes static files to `frontend/dist`. Asset paths are relative, so the same folder can be hosted at `https://sudoabsolut.github.io/TradeBot/`.
 
 ## GitHub Pages
 
 1. Build the app with `npm run build` inside `frontend/`.
 2. In the repository on GitHub, open **Settings → Pages**.
-3. Set the source to **GitHub Actions**.
-4. Push to `main`. The workflow in `.github/workflows/pages.yml` publishes `frontend/dist`.
+3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+4. Push to `main`, or to `cursor/telegram-mini-app-6e56`. The workflow in `.github/workflows/pages.yml` publishes `frontend/dist`.
 
 To preview the production build locally:
 
