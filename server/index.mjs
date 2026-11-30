@@ -147,7 +147,7 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: 'no_session' })
         return
       }
-      const view = await openDesk(session)
+      const view = await openDesk(session, await readBody(req))
       send(res, 200, view)
       return
     }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Frame } from './components/Frame'
-import { WelcomeScreen } from './screens/WelcomeScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
@@ -39,7 +38,13 @@ export function App() {
   }, [strategyReset])
 
   useEffect(() => {
-    const subScreen = route.name !== 'welcome' && !(route.name === 'home' && !route.menu)
+    if ((route.name === 'welcome' || route.name === 'login') && session.authenticated) {
+      go('/home')
+    }
+  }, [route, session.authenticated])
+
+  useEffect(() => {
+    const subScreen = route.name !== 'welcome' && route.name !== 'login' && !(route.name === 'home' && !route.menu)
     bindTelegramBack(subScreen, () => {
       if (route.name === 'home' && route.menu) {
         go(homePath())
@@ -76,11 +81,8 @@ export function App() {
     go('/')
   }
 
-  let screen
-  if (route.name === 'welcome') {
-    screen = <WelcomeScreen onStart={() => go(session.authenticated ? '/home' : '/login')} />
-  } else if (route.name === 'login') {
-    screen = (
+  if ((route.name === 'welcome' || route.name === 'login') && !session.authenticated) {
+    return (
       <LoginScreen
         onSuccess={(next) => {
           setSession(next)
@@ -88,6 +90,11 @@ export function App() {
         }}
       />
     )
+  }
+
+  let screen
+  if (route.name === 'welcome' || route.name === 'login') {
+    screen = null
   } else if (route.name === 'home') {
     screen = (
       <HomeScreen

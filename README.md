@@ -4,7 +4,7 @@ Telegram Mini App for the TradeBot trading bot. The Mini App is a static fronten
 
 The interface follows the TradeBot Figma file. Copy on screen is Russian, as drawn. Balance, trades, performance, and strategy fields stay empty until a real account session exists. The server does not invent those figures.
 
-**начать** opens the server's browser on the Pocket Option sign-in page. **Начать торговлю** asks the server to mark trading on, and only after that sign-in has succeeded. The profile button opens История, Статистика, Стратегия, and Выйти. Статистика is an empty screen in the file. Календарь and 13%SQUAD have no further screen in the file. PocketOption opens the official login page.
+The Mini App opens on the server's browser at the Pocket Option sign-in page. **Начать торговлю** asks the server to mark trading on, and only after that sign-in has succeeded. The profile button opens История, Статистика, Стратегия, and Выйти. Статистика is an empty screen in the file. Календарь and 13%SQUAD have no further screen in the file. PocketOption opens the official login page.
 
 ## Server
 
@@ -14,7 +14,7 @@ node server/index.mjs
 
 Listens on `0.0.0.0:8787` (`PORT` and `HOST` override that). Sessions stay in memory. Nothing is written to disk. The Mini App is served over HTTPS, so the browser can call this API only at an HTTPS address. `http://127.0.0.1:8787` is reachable only on the same computer.
 
-**начать** opens a Chrome window on the server at `https://pocketoption.com/en/login/`. The Mini App shows screenshots of that window and sends clicks, scrolling, and keystrokes to it. The user types the password, captcha, and any email or SMS code on the official page. The server does not fill in or store the password, and it does not solve the captcha. The browser cookies stay in that server process. The picture advances to Home only after the page URL looks like the Pocket Option cabinet.
+Opening the Mini App shows Chrome on the server at `https://pocketoption.com/en/login/`, full screen. Clicks, scrolling, and keystrokes go to that page. The user types the password, captcha, and any email or SMS code there. The server does not fill in or store the password, and it does not solve the captcha. The browser cookies stay in that server process. The view advances to Home only after the page URL looks like the Pocket Option cabinet.
 
 Balance, account label, trades, and history still come back empty: this server does not scrape the cabinet.
 

@@ -4,10 +4,10 @@ import type { SessionView } from '../types'
 
 export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) => void }) {
   const [frameUrl, setFrameUrl] = useState<string | null>(null)
-  const [status, setStatus] = useState('Открываем страницу Pocket Option…')
-  const [size, setSize] = useState({ width: 390, height: 640 })
+  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight })
   const onSuccessRef = useRef(onSuccess)
   const frameUrlRef = useRef<string | null>(null)
+  const keysRef = useRef<HTMLInputElement>(null)
   const done = useRef(false)
   onSuccessRef.current = onSuccess
 
@@ -25,7 +25,6 @@ export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) =
         frameUrlRef.current = next
         setFrameUrl(next)
         setSize({ width: frame.width, height: frame.height })
-        setStatus('')
         if (frame.authenticated) {
           done.current = true
           window.clearInterval(timer)
@@ -33,20 +32,25 @@ export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) =
           if (!stop) onSuccessRef.current(session)
         }
       } catch {
-        if (!stop) setStatus('Браузер сервера недоступен.')
+        await openBrowser(window.innerWidth, window.innerHeight).catch(() => undefined)
       }
     }
 
-    openBrowser()
-      .then(() => {
-        if (stop) return
-        void tick()
-        timer = window.setInterval(() => void tick(), 800)
-      })
-      .catch(() => {
-        if (!stop) setStatus('Браузер сервера недоступен.')
-      })
+    async function connect() {
+      while (!stop && !done.current) {
+        try {
+          await openBrowser(window.innerWidth, window.innerHeight)
+          if (stop) return
+          await tick()
+          timer = window.setInterval(() => void tick(), 700)
+          return
+        } catch {
+          await new Promise((resolve) => window.setTimeout(resolve, 1500))
+        }
+      }
+    }
 
+    void connect()
     return () => {
       stop = true
       window.clearInterval(timer)
@@ -74,15 +78,15 @@ export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) =
   }
 
   return (
-    <section className="screen login">
-      <h1 className="login-heading">Вход Pocket Option</h1>
-      <p className="login-note">Капчу и код вводите сами. Сервер не вводит и не сохраняет пароль.</p>
+    <section className="login-screen">
       {frameUrl ? (
         <img
           className="login-view"
           src={frameUrl}
-          alt="Страница входа Pocket Option"
+          alt=""
+          draggable={false}
           onPointerDown={(event) => {
+            keysRef.current?.focus()
             event.currentTarget.setPointerCapture(event.pointerId)
             void browserInput({ type: 'down', ...point(event) })
           }}
@@ -96,14 +100,14 @@ export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) =
           onWheel={onWheel}
         />
       ) : null}
-      {status ? <p className="login-status">{status}</p> : null}
       <input
+        ref={keysRef}
         className="login-keys"
-        aria-label="Клавиатура"
-        placeholder="Клавиатура"
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
+        aria-hidden="true"
+        tabIndex={-1}
         onInput={onTyped}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === 'Backspace' || event.key === 'Tab') {
