@@ -68,7 +68,9 @@ export async function browserFrame(): Promise<BrowserFrame> {
   }
 }
 
-export async function browserInput(body: {
+let inputQueue = Promise.resolve()
+
+export function browserInput(body: {
   type: string
   x?: number
   y?: number
@@ -76,7 +78,14 @@ export async function browserInput(body: {
   text?: string
   deltaY?: number
 }): Promise<void> {
-  await request('/api/browser/input', { method: 'POST', body: JSON.stringify(body) })
+  const next = inputQueue.then(() =>
+    request('/api/browser/input', { method: 'POST', body: JSON.stringify(body) }).then(() => undefined),
+  )
+  inputQueue = next.then(
+    () => undefined,
+    () => undefined,
+  )
+  return next
 }
 
 export async function logout(): Promise<void> {

@@ -124,6 +124,7 @@ export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) =
           draggable={false}
           onPointerDown={(event) => {
             if (event.pointerType === 'mouse' && event.button !== 0) return
+            event.preventDefault()
             keysRef.current?.focus({ preventScroll: true })
             const origin = point(event)
             drag.current = { x: origin.x, y: origin.y, py: event.clientY, moved: false }
@@ -142,6 +143,7 @@ export function LoginScreen({ onSuccess }: { onSuccess: (session: SessionView) =
           onPointerUp={() => {
             const current = drag.current
             drag.current = null
+            keysRef.current?.focus({ preventScroll: true })
             if (!current || current.moved) return
             void browserInput({ type: 'click', x: current.x, y: current.y })
           }}
